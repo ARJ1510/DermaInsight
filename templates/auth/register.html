@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Register — DermaInsight{% endblock %}
+
+{% block content %}
+<div class="auth-container">
+    <div class="auth-card">
+        <div style="text-align:center; margin-bottom:24px;">
+            <span style="font-size:2.5rem;">🔬</span>
+            <h2 style="margin-top:8px;">Create Account</h2>
+            <p class="auth-subtitle">Join DermaInsight as a patient or doctor</p>
+        </div>
+
+        <form method="POST" action="{{ url_for('auth.register') }}">
+            <div class="form-group">
+                <label>I am a</label>
+                <div class="role-selector">
+                    <label class="role-option selected">
+                        <input type="radio" name="role" value="patient" checked>
+                        <div class="role-icon">🧑‍💻</div>
+                        <div class="role-name">Patient</div>
+                    </label>
+                    <label class="role-option">
+                        <input type="radio" name="role" value="doctor">
+                        <div class="role-icon">👨‍⚕️</div>
+                        <div class="role-name">Doctor</div>
+                    </label>
+                </div>
+            </div>
+            <div class="form-group" id="doctor-code-group" style="display:none;">
+                <label for="doctor_code">Doctor Registration Code</label>
+                <input type="password" id="doctor_code" name="doctor_code" class="form-control" placeholder="Enter the code from your administrator">
+            </div>
+            <div class="form-group">
+                <label for="full_name">Full Name</label>
+                <input type="text" id="full_name" name="full_name" class="form-control" placeholder="Enter your full name" required>
+            </div>
+            <div class="form-group">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" class="form-control" placeholder="Choose a username" required>
+            </div>
+            <div class="form-group">
+                <label for="email">Email</label>
+                <input type="email" id="email" name="email" class="form-control" placeholder="Enter your email" required>
+            </div>
+            <div class="form-group">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" class="form-control" placeholder="Min. 6 characters" required minlength="6">
+            </div>
+            <div class="form-group">
+                <label for="confirm_password">Confirm Password</label>
+                <input type="password" id="confirm_password" name="confirm_password" class="form-control" placeholder="Confirm your password" required>
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg" style="width:100%; margin-top:8px;">
+                Create Account →
+            </button>
+        </form>
+
+        <p class="auth-footer">
+            Already have an account? <a href="{{ url_for('auth.login') }}">Sign in</a>
+        </p>
+    </div>
+</div>
+{% endblock %}

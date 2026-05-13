@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Upload Image — DermaInsight{% endblock %}
+
+{% block content %}
+{% if demo_mode %}
+<div class="demo-banner">⚠️ Running in demo mode — predictions are simulated.</div>
+{% endif %}
+
+<div class="page-header">
+    <h1>📤 Upload Skin Image</h1>
+    <p>Upload a clear image of the skin area you'd like analyzed by our AI system.</p>
+</div>
+
+<div class="card" style="max-width:640px;">
+    <form method="POST" action="{{ url_for('patient.upload') }}" enctype="multipart/form-data">
+        <div class="upload-zone" id="upload-zone">
+            <input type="file" name="image" id="image-input" accept="image/*">
+            <div class="upload-icon">
+                <svg width="48" height="48" fill="none" stroke="var(--accent)" stroke-width="1.5" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            </div>
+            <div class="upload-text">
+                Drag & drop an image here or <span>click to browse</span>
+            </div>
+            <div style="font-size:0.8rem; color:var(--text-muted); margin-top:8px;" id="file-name">
+                Supported: PNG, JPG, JPEG, BMP, WEBP (max 16MB)
+            </div>
+        </div>
+
+        <div class="image-preview" id="image-preview" style="display:none;">
+            <img id="preview-img" src="" alt="Preview">
+        </div>
+
+        <button type="submit" id="submit-btn" class="btn btn-primary btn-lg" style="display:none; margin-top:20px; width:100%;">
+            🔬 Analyze Image
+        </button>
+    </form>
+</div>
+
+<div class="card" style="max-width:640px; margin-top:16px;">
+    <h3 style="margin-bottom:12px;">💡 Tips for best results</h3>
+    <ul class="ai-bullet-list">
+        <li>Use good lighting — natural daylight works best</li>
+        <li>Capture the lesion up close and in focus</li>
+        <li>Include a small area of surrounding normal skin</li>
+        <li>Avoid shadows and reflections on the skin</li>
+    </ul>
+</div>
+{% endblock %}

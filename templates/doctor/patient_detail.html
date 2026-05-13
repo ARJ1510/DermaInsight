@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Patient: {{ patient['full_name'] }} — DermaInsight{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>👤 {{ patient['full_name'] }}</h1>
+    <p>Patient: {{ patient['username'] }} · {{ patient['email'] }} · Joined {{ patient['created_at'] }}</p>
+</div>
+
+<!-- Patient Analytics Cards -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-value">{{ patient_analytics.total_reports }}</div>
+        <div class="stat-label">Total Reports</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" style="color:var(--success);">{{ patient_analytics.reviewed_count }}</div>
+        <div class="stat-label">Reviewed</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ patient_analytics.average_confidence }}%</div>
+        <div class="stat-label">Avg Confidence</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">
+            <span class="risk-badge risk-{{ patient_analytics.average_risk_label }}" style="font-size:.9rem;">{{ patient_analytics.average_risk_label|upper }}</span>
+        </div>
+        <div class="stat-label">Avg Risk</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">
+            {% if patient_analytics.trend == 'improving' %}
+            <span class="trend-indicator trend-improving"><span class="trend-icon">📉</span> Improving</span>
+            {% elif patient_analytics.trend == 'worsening' %}
+            <span class="trend-indicator trend-worsening"><span class="trend-icon">📈</span> Worsening</span>
+            {% elif patient_analytics.trend == 'stable' %}
+            <span class="trend-indicator trend-stable"><span class="trend-icon">➡️</span> Stable</span>
+            {% else %}
+            <span class="trend-indicator trend-insufficient"><span class="trend-icon">—</span> N/A</span>
+            {% endif %}
+        </div>
+        <div class="stat-label">Trend</div>
+    </div>
+</div>
+
+<!-- Patient Progress Chart -->
+{% if patient_analytics.progress_data|length > 1 %}
+<div class="analytics-section">
+    <div class="analytics-charts-grid">
+        <div class="card chart-card">
+            <h3>📈 Patient Progress Over Time</h3>
+            <div class="chart-container">
+                <canvas id="patient-progress-chart"></canvas>
+            </div>
+        </div>
+        <div class="card chart-card">
+            <h3>🎯 Risk Distribution</h3>
+            <div class="chart-container">
+                <canvas id="patient-risk-chart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; flex-wrap:wrap; gap:12px;">
+    <h2 style="font-size:1.1rem;">📋 Report Timeline ({{ reports|length }})</h2>
+    <a href="{{ url_for('doctor.dashboard') }}" class="btn btn-secondary btn-sm">← Back to Dashboard</a>
+</div>
+
+{% if reports %}
+<div class="timeline">
+    {% for report in reports %}
+    {% set risk = class_risk.get(report['prediction'], 'low') %}
+    <div class="timeline-item {% if risk in ['high','critical'] %}risk-{{ risk }}-dot{% endif %}">
+        <a href="{{ url_for('doctor.report', report_id=report['id']) }}" class="card report-card">
+            <div class="report-meta">
+                <span>#{{ report['id'] }} · {{ report['created_at'] }}</span>
+                <span class="badge {{ report['status'] }}">{{ report['status'] }}</span>
+            </div>
+            <div class="prediction-name">{{ report['prediction'] }}</div>
+            <div style="font-size:0.85rem; color:var(--text-secondary); display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span>Confidence: {{ (report['confidence'] * 100)|round(1) }}%</span>
+                <span class="risk-badge risk-{{ risk }}" style="font-size:.7rem; padding:3px 10px;">{{ risk|upper }}</span>
+            </div>
+            <div class="confidence-bar">
+                <div class="confidence-fill" data-width="{{ (report['confidence'] * 100)|round(1) }}"></div>
+            </div>
+        </a>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <div class="empty-icon">📋</div>
+    <h3>No reports</h3>
+    <p>This patient has not submitted any reports yet.</p>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const analyticsData = {{ analytics_json|safe }};
+
+    if (analyticsData.progress_data && analyticsData.progress_data.length > 1) {
+        createProgressChart('patient-progress-chart', analyticsData.progress_data);
+        createRiskDistributionChart('patient-risk-chart', analyticsData.risk_distribution);
+    }
+</script>
+{% endblock %}

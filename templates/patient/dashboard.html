@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — DermaInsight{% endblock %}
+
+{% block content %}
+{% if demo_mode %}
+<div class="demo-banner">⚠️ Running in demo mode — predictions are simulated. Train a model for real results.</div>
+{% endif %}
+
+<div class="page-header">
+    <h1>📊 My Dashboard</h1>
+    <p>Welcome back, {{ current_user.full_name }}. View your skin analysis reports and track your progress.</p>
+</div>
+
+<!-- Analytics Stats Cards -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-value">{{ analytics.total_reports }}</div>
+        <div class="stat-label">Total Reports</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" style="color:var(--success);">{{ analytics.reviewed_count }}</div>
+        <div class="stat-label">Reviewed by Doctor</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" style="color:var(--warning);">{{ analytics.pending_count }}</div>
+        <div class="stat-label">Pending Review</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ analytics.average_confidence }}%</div>
+        <div class="stat-label">Avg Confidence</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">
+            <span class="risk-badge risk-{{ analytics.average_risk_label }}" style="font-size:1rem;">{{ analytics.average_risk_label|upper }}</span>
+        </div>
+        <div class="stat-label">Average Risk</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">
+            {% if analytics.trend == 'improving' %}
+            <span class="trend-indicator trend-improving"><span class="trend-icon">📉</span> Improving</span>
+            {% elif analytics.trend == 'worsening' %}
+            <span class="trend-indicator trend-worsening"><span class="trend-icon">📈</span> Worsening</span>
+            {% elif analytics.trend == 'stable' %}
+            <span class="trend-indicator trend-stable"><span class="trend-icon">➡️</span> Stable</span>
+            {% else %}
+            <span class="trend-indicator trend-insufficient"><span class="trend-icon">—</span> N/A</span>
+            {% endif %}
+        </div>
+        <div class="stat-label">Trend</div>
+    </div>
+</div>
+
+<!-- Progress Chart Section -->
+{% if analytics.progress_data|length > 1 %}
+<div class="analytics-section">
+    <div class="analytics-charts-grid">
+        <div class="card chart-card">
+            <h3>📈 Progress Over Time</h3>
+            <div class="chart-container">
+                <canvas id="progress-chart"></canvas>
+            </div>
+        </div>
+        <div class="card chart-card">
+            <h3>🎯 Risk Distribution</h3>
+            <div class="chart-container">
+                <canvas id="risk-dist-chart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Compare Action Bar -->
+<div class="compare-action-bar" id="compare-bar" style="display:none;">
+    <span class="compare-count"><span id="compare-count">0</span> selected</span>
+    <button class="btn btn-primary btn-sm" id="compare-btn" onclick="openCompare()">🔄 Compare Selected</button>
+    <button class="btn btn-secondary btn-sm" onclick="clearSelection()">Clear</button>
+</div>
+
+<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; flex-wrap:wrap; gap:12px;">
+    <h2 style="font-size:1.2rem;">📋 Report Timeline</h2>
+    <a href="{{ url_for('patient.upload') }}" class="btn btn-primary">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        New Analysis
+    </a>
+</div>
+
+{% if reports %}
+<div class="timeline">
+    {% for report in reports %}
+    {% set risk = class_risk.get(report['prediction'], 'low') %}
+    <div class="timeline-item report-select-wrap {% if risk in ['high','critical'] %}risk-{{ risk }}-dot{% endif %}">
+        <input type="checkbox" class="report-select" data-id="{{ report['id'] }}" onchange="updateCompareBar()">
+        <a href="{{ url_for('patient.report', report_id=report['id']) }}" class="card report-card">
+            <div class="report-meta">
+                <span>#{{ report['id'] }} · {{ report['created_at'] }}</span>
+                <span class="badge {{ report['status'] }}">{{ report['status'] }}</span>
+            </div>
+            <div class="prediction-name">{{ report['prediction'] }}</div>
+            <div style="font-size:0.85rem; color:var(--text-secondary); display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span>Confidence: {{ (report['confidence'] * 100)|round(1) }}%</span>
+                <span class="risk-badge risk-{{ risk }}" style="font-size:.7rem; padding:3px 10px;">{{ risk|upper }}</span>
+            </div>
+            <div class="confidence-bar">
+                <div class="confidence-fill" data-width="{{ (report['confidence'] * 100)|round(1) }}"></div>
+            </div>
+        </a>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+    <div class="empty-icon">📷</div>
+    <h3>No reports yet</h3>
+    <p>Upload a skin image to get your first AI analysis.</p>
+    <a href="{{ url_for('patient.upload') }}" class="btn btn-primary" style="margin-top:16px;">Upload Image</a>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Initialize charts if data is available
+    const analyticsData = {{ analytics_json|safe }};
+
+    if (analyticsData.progress_data && analyticsData.progress_data.length > 1) {
+        createProgressChart('progress-chart', analyticsData.progress_data);
+        createRiskDistributionChart('risk-dist-chart', analyticsData.risk_distribution);
+    }
+
+    // Compare functionality
+    function updateCompareBar() {
+        const checked = document.querySelectorAll('.report-select:checked');
+        const bar = document.getElementById('compare-bar');
+        const count = document.getElementById('compare-count');
+        count.textContent = checked.length;
+        bar.style.display = checked.length > 0 ? 'flex' : 'none';
+    }
+
+    function openCompare() {
+        const checked = document.querySelectorAll('.report-select:checked');
+        if (checked.length < 2) {
+            alert('Please select at least 2 reports to compare.');
+            return;
+        }
+        const ids = Array.from(checked).map(cb => cb.dataset.id);
+        const params = ids.map(id => 'ids=' + id).join('&');
+        window.location.href = '{{ url_for("patient.compare") }}?' + params;
+    }
+
+    function clearSelection() {
+        document.querySelectorAll('.report-select').forEach(cb => cb.checked = false);
+        updateCompareBar();
+    }
+</script>
+{% endblock %}

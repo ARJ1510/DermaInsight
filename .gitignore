@@ -1,0 +1,40 @@
+# Environment & secrets
+.env
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# Logs
+*.log
+
+# Database
+database/*.db
+
+# Uploads (user-generated content)
+uploads/*
+!uploads/.gitkeep
+
+# ML model weights (too large for GitHub)
+saved_model/*.keras
+saved_model/*.h5
+
+# Dataset images (download separately)
+data/HAM10000_images_part_1/
+data/HAM10000_images_part_2/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db

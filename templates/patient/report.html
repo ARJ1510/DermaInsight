@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+{% block title %}Report #{{ report['id'] }} — DermaInsight{% endblock %}
+
+{% block content %}
+{% if demo_mode %}
+<div class="demo-banner">⚠️ Demo mode — this is a simulated prediction, not a real diagnosis.</div>
+{% endif %}
+
+<div class="page-header">
+    <h1>🔬 Analysis Report #{{ report['id'] }}</h1>
+    <p>Generated on {{ report['created_at'] }}</p>
+</div>
+
+{% set risk = class_risk.get(report['prediction'], 'low') %}
+
+<div class="report-detail">
+    <!-- ═══ LEFT COLUMN (60%) — Image Only ═══ -->
+    <div class="report-primary">
+        <div class="card card-compact image-toggle-wrap">
+            {% if gradcam_path %}
+            <div class="image-toggle">
+                <button class="active" data-target="original">📷 Original</button>
+                <button data-target="gradcam">🔥 AI Focus Area</button>
+            </div>
+            <img class="toggle-image active" data-image="original" src="{{ url_for('patient.uploaded_file', filename=report['image_path']) }}" alt="Skin image">
+            <img class="toggle-image" data-image="gradcam" src="{{ url_for('patient.uploaded_file', filename=gradcam_path) }}" alt="Grad-CAM heatmap">
+            <p style="font-size:.72rem; color:var(--text-muted); margin-top:8px; text-align:center;">Toggle to see AI focus regions</p>
+            {% else %}
+            <h3>📷 Uploaded Image</h3>
+            <img src="{{ url_for('patient.uploaded_file', filename=report['image_path']) }}" alt="Skin image" style="border-radius:var(--radius-sm); border:1px solid var(--border);">
+            {% endif %}
+        </div>
+
+        <!-- Key Visual Indicators (fills space under image) -->
+        {% if ai_explanation and ai_explanation.visual_indicators %}
+        <div class="card card-compact">
+            <h3>👁️ Key Visual Indicators</h3>
+            <div class="visual-indicators-grid">
+                {% for label, value in [('Color', ai_explanation.visual_indicators.color), ('Texture', ai_explanation.visual_indicators.texture), ('Shape', ai_explanation.visual_indicators.shape), ('Size', ai_explanation.visual_indicators.size)] %}
+                {% if value %}
+                <div class="indicator-item">
+                    <div class="indicator-label">{{ label }}</div>
+                    <div class="indicator-value">{{ value }}</div>
+                </div>
+                {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Status & Doctor Notes (fills left column) -->
+        {% if report['status'] == 'reviewed' and report['doctor_notes'] %}
+        <div class="card card-compact" style="border-left:3px solid var(--success);">
+            <h3>👨‍⚕️ Doctor's Notes</h3>
+            <div class="notes-display" style="font-size:.84rem;">{{ report['doctor_notes'] }}</div>
+            <div class="badge reviewed" style="margin-top:10px;">Reviewed</div>
+        </div>
+        {% elif report['status'] == 'pending' %}
+        <div class="card card-compact">
+            <h3>⏳ Awaiting Review</h3>
+            <div class="badge pending">Pending Doctor Review</div>
+            <p style="font-size:.82rem; color:var(--text-muted); margin-top:6px;">A doctor will review your report and may add notes.</p>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- ═══ RIGHT COLUMN (40%) — Prediction + Probabilities + Actions ═══ -->
+    <div class="report-sidebar">
+        <!-- Prediction Card -->
+        <div class="card card-compact">
+            <div class="prediction-result">
+                <div style="display:flex; justify-content:space-between; align-items:start; flex-wrap:wrap; gap:10px;">
+                    <div>
+                        <div style="font-size:.7rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:.04em; margin-bottom:3px;">AI Prediction</div>
+                        <div class="main-prediction">{{ report['prediction'] }}</div>
+                    </div>
+                    <div style="text-align:right;">
+                        <div style="font-size:.7rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:.04em; margin-bottom:3px;">Confidence</div>
+                        <div class="confidence-pct">{{ (report['confidence'] * 100)|round(1) }}%</div>
+                    </div>
+                </div>
+                <div style="margin-top:12px; padding:10px 14px; border-radius:var(--radius-sm); background:var(--bg-primary); border:1px solid var(--border);">
+                    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                        <span class="risk-badge risk-{{ risk }}">{{ risk|upper }} RISK</span>
+                        {% if class_descriptions.get(report['prediction']) %}
+                        <span style="color:var(--text-secondary); font-size:.82rem;">{{ class_descriptions[report['prediction']] }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <a href="{{ url_for('patient.download_report', report_id=report['id']) }}" class="btn btn-primary btn-sm" style="flex:1;">📄 Download PDF</a>
+                <button type="button" class="btn btn-danger btn-sm" onclick="showDeleteModal('report')">🗑️</button>
+            </div>
+        </div>
+
+        <!-- Probability Chart -->
+        <div class="card card-compact">
+            <h3>📊 All Class Probabilities</h3>
+            <div class="prediction-bars">
+                {% for name, prob in all_predictions|dictsort(by='value', reverse=true) %}
+                <div class="pred-bar-item {% if name == report['prediction'] %}top{% endif %}">
+                    <div class="pred-bar-label">
+                        <span class="name">{{ name }}</span>
+                        <span class="value">{{ (prob * 100)|round(1) }}%</span>
+                    </div>
+                    <div class="pred-bar-track">
+                        <div class="pred-bar-fill" data-width="{{ (prob * 100)|round(1) }}"></div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Risk Assessment (compact in sidebar) -->
+        {% if ai_explanation %}
+        <div class="card card-compact" style="border-left:3px solid {% if risk == 'critical' %}var(--risk-critical){% elif risk == 'high' %}var(--risk-high){% elif risk == 'moderate' %}var(--risk-moderate){% else %}var(--risk-low){% endif %};">
+            <h3>⚠️ Risk Assessment</h3>
+            <div style="margin-bottom:8px;">
+                <span class="risk-badge risk-{{ ai_explanation.risk_level }}">{{ ai_explanation.risk_level|upper }} RISK</span>
+            </div>
+            <p style="font-size:.84rem; color:var(--text-secondary); line-height:1.6;">{{ ai_explanation.risk_reasoning }}</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- ═══ FULL WIDTH SECTIONS — Outside the grid to avoid sticky sidebar overlap ═══ -->
+
+<!-- AI Analysis -->
+{% if ai_explanation %}
+<div class="report-full-section">
+    <div class="card ai-report-card">
+        <h3 style="font-size:1.05rem; margin-bottom:16px;">🔬 {{ ai_explanation.title or 'AI Skin Analysis Report' }}</h3>
+
+        <div class="ai-report-grid">
+            <!-- Observation -->
+            <div class="ai-report-section">
+                <div class="ai-section-header">
+                    <span class="ai-section-icon">🔍</span>
+                    <span class="ai-section-title">Observation & Possible Condition</span>
+                </div>
+                <p class="ai-section-body">{{ ai_explanation.observation }}</p>
+            </div>
+
+            <!-- Recommendations -->
+            {% if ai_explanation.recommendations %}
+            <div class="ai-report-section">
+                <div class="ai-section-header">
+                    <span class="ai-section-icon">💡</span>
+                    <span class="ai-section-title">General Recommendations</span>
+                </div>
+                <ul class="ai-bullet-list">
+                    {% for rec in ai_explanation.recommendations %}
+                    <li>{{ rec }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+
+            <!-- Preventive Measures -->
+            {% if ai_explanation.preventive_measures %}
+            <div class="ai-report-section">
+                <div class="ai-section-header">
+                    <span class="ai-section-icon">🛡️</span>
+                    <span class="ai-section-title">Preventive Measures</span>
+                </div>
+                <ul class="ai-bullet-list">
+                    {% for prev in ai_explanation.preventive_measures %}
+                    <li>{{ prev }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="ai-disclaimer">⚠️ {{ ai_explanation.disclaimer }}</div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Care & Treatment Guidance -->
+{% if care_guidance %}
+<div class="report-full-section">
+    <div class="card care-guidance-card">
+        <h3 style="font-size:1.05rem; margin-bottom:12px; display:flex; align-items:center; gap:8px;">
+            <span class="care-icon">🧴</span> Care & Treatment Guidance
+        </h3>
+        
+        {% if report['doctor_care_override'] %}
+        <div class="doctor-override-banner" style="margin-bottom: 15px; padding: 12px; background: var(--bg-primary); border-left: 4px solid var(--accent); border-radius: var(--radius-sm);">
+            <div style="font-size: .75rem; color: var(--text-muted); text-transform: uppercase; font-weight: 600; margin-bottom: 4px;">👨‍⚕️ Doctor's Recommendations</div>
+            <div style="font-size: .9rem; color: var(--text-primary); white-space: pre-line;">{{ report['doctor_care_override'] }}</div>
+        </div>
+        {% endif %}
+
+        <div class="care-section-grid">
+            {% if care_guidance.care_types %}
+            <div class="care-block">
+                <h4 style="font-size: .85rem; color: var(--text-secondary); margin-bottom: 8px;">Suggested Care Types</h4>
+                <div class="care-tags-container">
+                    {% for ctype in care_guidance.care_types %}
+                    <span class="care-tag">{{ ctype }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if care_guidance.lifestyle_advice %}
+            <div class="care-block">
+                <h4 style="font-size: .85rem; color: var(--text-secondary); margin-bottom: 8px;">Lifestyle Advice</h4>
+                <ul class="lifestyle-list">
+                    {% for tip in care_guidance.lifestyle_advice %}
+                    <li class="lifestyle-item">
+                        <span class="lifestyle-bullet">✓</span>
+                        <span>{{ tip }}</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+        </div>
+
+        {% if care_guidance.medication_guidance %}
+        <div class="medication-guidance">
+            <div class="med-guidance-header">💊 Medication Guidance</div>
+            <div class="med-guidance-body">{{ care_guidance.medication_guidance }}</div>
+        </div>
+        {% endif %}
+
+        <div class="care-disclaimer">
+            <strong>Important:</strong> {{ care_guidance.care_disclaimer or 'This is not medical advice. Consult a dermatologist before using any medication.' }}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Trend Analysis -->
+{% if ai_explanation and ai_explanation.trend_analysis %}
+<div class="report-full-section">
+    {% set trend_class = 'stable' %}
+    {% if 'IMPROV' in ai_explanation.trend_analysis|upper %}{% set trend_class = 'improving' %}
+    {% elif 'WORSEN' in ai_explanation.trend_analysis|upper or 'INCREAS' in ai_explanation.trend_analysis|upper %}{% set trend_class = 'worsening' %}{% endif %}
+    <div class="card card-compact trend-card {{ trend_class }}" style="margin-top:0;">
+        <h3>📈 Trend Analysis</h3>
+        <p style="font-size:.88rem; color:var(--text-secondary); line-height:1.7;">{{ ai_explanation.trend_analysis }}</p>
+    </div>
+</div>
+{% endif %}
+
+<!-- Back Button -->
+<div style="margin-top:4px;">
+    <a href="{{ url_for('patient.dashboard') }}" class="btn btn-secondary btn-sm">← Back to Dashboard</a>
+</div>
+
+<!-- Delete Modal -->
+<div id="delete-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-card">
+        <h3>🗑️ Delete Report</h3>
+        <p>Are you sure you want to permanently delete Report #{{ report['id'] }}?</p>
+        <p style="font-size:0.85rem; color:var(--text-muted);">This action cannot be undone.</p>
+        <div class="modal-actions">
+            <button type="button" class="btn btn-secondary" onclick="hideDeleteModal()">Cancel</button>
+            <form method="POST" action="{{ url_for('patient.delete_report', report_id=report['id']) }}" style="display:inline;">
+                <button type="submit" class="btn btn-danger">Yes, Delete</button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
